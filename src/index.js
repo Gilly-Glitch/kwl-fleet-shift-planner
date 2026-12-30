@@ -73,7 +73,26 @@ function renderEmployees(){$('reportEmployee').innerHTML='<option value="">All e
 let holidayCandidates=[];
 async function loadExternalScript(src,ready){if(ready())return;await new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=src;el.onload=resolve;el.onerror=()=>reject(Error('Could not load the PDF scanning library. Check your internet connection and try again.'));document.head.appendChild(el)})}
 function normalName(v){return String(v).toLowerCase().replace(/[^a-z0-9]/g,'')}
-function parseHolidayText(text){const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),found=[],unmatched=[];for(const line of lines){const dates=line.match(/\b(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/g)||[];if(!dates.length)continue;const matched=employees.filter(e=>e.active&&normalName(line).includes(normalName(e.name))).sort((a,b)=>b.name.length-a.name.length)[0];if(!matched){unmatched.push(line);continue}const toIso=v=>{if(v.includes('-')&&v.match(/^\d{4}-/))return v;const p=v.split(/[\/.-]/).map(Number);let y,m,d;if(p[0]>31){[y,m,d]=p}else{[d,m,y]=p;if(y<100)y+=2000}const dt=new Date(y,m-1,d);return dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d?iso(dt):null};const start=toIso(dates[0]),end=toIso(dates[1]||dates[0]);if(!start||!end||end<start){unmatched.push(line);continue}found.push({employee_id:matched.id,name:matched.name,start_date:start,end_date:end,absence_type:'full_day',source:line,selected:true})}return {found,unmatched}}
+const firstNameAliases={robert:['rob','robbie','robert','bob','bobby'],william:['will','william','bill','billy'],james:['jim','jimmy','jamie','james'],john:['john','johnny','jon'],jonathan:['jon','jonny','jonathon','jonathan'],michael:['mike','mikey','michael'],anthony:['tony','anthony'],thomas:['tom','tommy','thomas'],richard:['rich','rick','ricky','dick','richard'],david:['dave','davey','david'],daniel:['dan','danny','daniel'],andrew:['andy','drew','andrew'],paul:['paul'],peter:['pete','peter'],stephen:['steve','stephen'],christopher:['chris','christopher'],nicholas:['nick','nicky','nicholas'],edward:['ed','eddie','ted','edward'],george:['george']};
+function matchEmployeeName(value){
+ const source=normalName(value);
+ const active=employees.filter(e=>e.active);
+ const exact=active.filter(e=>source.includes(normalName(e.name))).sort((a,b)=>b.name.length-a.name.length)[0];
+ if(exact)return exact;
+ const words=String(value).toLowerCase().match(/[a-z]+/g)||[];
+ if(words.length<2)return null;
+ const surname=normalName(words[words.length-1]);
+ const first=normalName(words[0]);
+ const matches=active.filter(e=>{
+  const parts=String(e.name).toLowerCase().match(/[a-z]+/g)||[];
+  if(parts.length<2||normalName(parts[parts.length-1])!==surname)return false;
+  const canonical=normalName(parts[0]);
+  const aliases=firstNameAliases[canonical]||[canonical];
+  return aliases.includes(first)||firstNameAliases[first]?.includes(canonical);
+ });
+ return matches.length===1?matches[0]:null;
+}
+function parseHolidayText(text){const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),found=[],unmatched=[];for(const line of lines){const dates=line.match(/\b(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/g)||[];if(!dates.length)continue;const matched=matchEmployeeName(line);if(!matched){unmatched.push(line);continue}const toIso=v=>{if(v.includes('-')&&v.match(/^\d{4}-/))return v;const p=v.split(/[\/.-]/).map(Number);let y,m,d;if(p[0]>31){[y,m,d]=p}else{[d,m,y]=p;if(y<100)y+=2000}const dt=new Date(y,m-1,d);return dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d?iso(dt):null};const start=toIso(dates[0]),end=toIso(dates[1]||dates[0]);if(!start||!end||end<start){unmatched.push(line);continue}found.push({employee_id:matched.id,name:matched.name,start_date:start,end_date:end,absence_type:'full_day',source:line,selected:true})}return {found,unmatched}}
 function parseCalendarPdfItems(pages){
  const found=[],unmatched=[];
  for(const page of pages){
@@ -102,7 +121,7 @@ function parseCalendarPdfItems(pages){
      const entries=text.split(/(?<=[yY])\s+(?=[A-Z])/).map(v=>v.trim()).filter(v=>/holiday/i.test(v));
      for(const entry of entries){
       const cleaned=entry.replace(/\s*-\s*Holiday\b/i,'').trim();
-      const matched=employees.filter(e=>e.active&&normalName(cleaned).includes(normalName(e.name))).sort((a,b)=>b.name.length-a.name.length)[0];
+      const matched=matchEmployeeName(cleaned);
       if(matched)found.push({employee_id:matched.id,name:matched.name,start_date:date,end_date:date,absence_type:'full_day',source:entry,selected:true});
       else unmatched.push(entry+' · '+date);
      }
