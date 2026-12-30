@@ -93,16 +93,20 @@ function parseCalendarPdfItems(pages){
    const dateByCol=header.dates.map((d,col)=>{const day=Number(d.str);const month=day===30&&col===0&&wi===0?11:(day===1&&col===1&&wi===0?12:(wi===4&&day<=3?1:12));return month===12&&day>=1&&day<=31?'2026-12-'+String(day).padStart(2,'0'):null});
    const eventRows=rows.filter(r=>r.y<header.y-3&&r.y>nextY+3);
    for(const row of eventRows){
-    const text=row.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
-    if(!/holiday|sickness/i.test(text))continue;
-    if(/sickness|public holiday/i.test(text))continue;
-    const x=row.items.reduce((s,i)=>s+i.x,0)/row.items.length;
-    let col=0,best=Infinity;centers.forEach((cx,j)=>{const d=Math.abs(cx-x);if(d<best){best=d;col=j}});
-    const date=dateByCol[col];if(!date)continue;
-    const cleaned=text.replace(/\s*-\s*Holiday\b/i,'').trim();
-    const matched=employees.filter(e=>e.active&&normalName(cleaned).includes(normalName(e.name))).sort((a,b)=>b.name.length-a.name.length)[0];
-    if(matched)found.push({employee_id:matched.id,name:matched.name,start_date:date,end_date:date,absence_type:'full_day',source:text,selected:true});
-    else unmatched.push(text+' · '+date);
+    const cells=Array.from({length:7},()=>[]);
+    for(const item of row.items){let col=0,best=Infinity;centers.forEach((cx,j)=>{const d=Math.abs(cx-item.x);if(d<best){best=d;col=j}});cells[col].push(item)}
+    for(let col=0;col<7;col++){
+     const text=cells[col].sort((a,b)=>a.x-b.x).map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
+     if(!/holiday/i.test(text)||/sickness|public holiday/i.test(text))continue;
+     const date=dateByCol[col];if(!date)continue;
+     const entries=text.split(/(?<=[yY])\s+(?=[A-Z])/).map(v=>v.trim()).filter(v=>/holiday/i.test(v));
+     for(const entry of entries){
+      const cleaned=entry.replace(/\s*-\s*Holiday\b/i,'').trim();
+      const matched=employees.filter(e=>e.active&&normalName(cleaned).includes(normalName(e.name))).sort((a,b)=>b.name.length-a.name.length)[0];
+      if(matched)found.push({employee_id:matched.id,name:matched.name,start_date:date,end_date:date,absence_type:'full_day',source:entry,selected:true});
+      else unmatched.push(entry+' · '+date);
+     }
+    }
    }
   }
  }
