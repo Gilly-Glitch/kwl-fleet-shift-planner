@@ -1,0 +1,1 @@
+ALTER TABLE employees ADD COLUMN work_days TEXT NOT NULL DEFAULT '[0,1,2,3,4,5,6]';
