@@ -96,12 +96,12 @@ function parseHolidayText(text){const lines=text.split(/\r?\n/).map(x=>x.trim())
 function parseCalendarPdfItems(pages){
  const found=[],unmatched=[];
  for(const page of pages){
-  const items=page.items.filter(i=>String(i.str||'').trim()).map(i=>({str:String(i.str).trim(),x:Number(i.transform?.[4]||0),y:Number(i.transform?.[5]||0)}));
+  const items=page.items.filter(i=>String(i.str||'').trim()).map(i=>({str:String(i.str).trim(),x:Number(i.transform?.[4]||0),y:Number(i.transform?.[5]||0),width:Number(i.width||0)}));
   // PDF exports can put parts of one name on slightly different text baselines.
   // Cluster nearby baselines before assigning fragments to calendar cells.
   const rows=[];
   for(const item of [...items].sort((a,b)=>b.y-a.y)){
-   let row=rows.find(r=>Math.abs(r.y-item.y)<=5.5);
+   let row=rows.find(r=>Math.abs(r.y-item.y)<=9);
    if(!row){row={y:item.y,items:[]};rows.push(row)}
    row.items.push(item);
    row.y=row.items.reduce((sum,v)=>sum+v.y,0)/row.items.length;
@@ -120,11 +120,19 @@ function parseCalendarPdfItems(pages){
    const dateByCol=header.dates.map((d,col)=>{const day=Number(d.str);const month=wi===0&&col===0&&day>=28?11:(wi===4&&day<=3?1:(wi>=5?1:12));return month===12&&day>=1&&day<=31?'2026-12-'+String(day).padStart(2,'0'):null});
    const eventRows=rows.filter(r=>r.y<header.y-3&&r.y>nextY+3);
    for(const row of eventRows){
-    const cells=Array.from({length:7},()=>[]);
-    for(const item of row.items){let col=0,best=Infinity;centers.forEach((cx,j)=>{const d=Math.abs(cx-item.x);if(d<best){best=d;col=j}});cells[col].push(item)}
-    for(let col=0;col<7;col++){
-     const text=cells[col].sort((a,b)=>a.x-b.x).map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
+    // Keep adjacent PDF text fragments together before assigning a calendar column.
+    // A first name and surname can be separate PDF text items with different x positions.
+    const chunks=[];
+    for(const item of row.items){
+     const last=chunks[chunks.length-1];
+     const gap=last?item.x-(last.items[last.items.length-1].x+last.items[last.items.length-1].width):Infinity;
+     if(last&&gap<=24)last.items.push(item);
+     else chunks.push({x:item.x,items:[item]});
+    }
+    for(const chunk of chunks){
+     const text=chunk.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
      if(!/holiday/i.test(text)||/sickness|public holiday/i.test(text))continue;
+     let col=0,best=Infinity;centers.forEach((cx,j)=>{const d=Math.abs(cx-chunk.x);if(d<best){best=d;col=j}});
      const date=dateByCol[col];if(!date)continue;
      const entries=text.split(/(?<=[yY])\s+(?=[A-Z])/).map(v=>v.trim()).filter(v=>/holiday/i.test(v));
      for(const entry of entries){
