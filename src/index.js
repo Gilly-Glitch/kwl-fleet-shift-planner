@@ -90,7 +90,7 @@ function parseCalendarPdfItems(pages){
   for(let wi=0;wi<dateRows.length;wi++){
    const header=dateRows[wi],nextY=dateRows[wi+1]?.y??-Infinity;
    const centers=header.dates.map(d=>d.x);
-   const dateByCol=header.dates.map((d,col)=>{const day=Number(d.str);const month=day===30&&col===0&&wi===0?11:(day===1&&col===1&&wi===0?12:(wi===4&&day<=3?1:12));return month===12&&day>=1&&day<=31?'2026-12-'+String(day).padStart(2,'0'):null});
+   const dateByCol=header.dates.map((d,col)=>{const day=Number(d.str);const month=wi===0&&col===0&&day>=28?11:(wi===4&&day<=3?1:(wi>=5?1:12));return month===12&&day>=1&&day<=31?'2026-12-'+String(day).padStart(2,'0'):null});
    const eventRows=rows.filter(r=>r.y<header.y-3&&r.y>nextY+3);
    for(const row of eventRows){
     const cells=Array.from({length:7},()=>[]);
