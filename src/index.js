@@ -97,9 +97,17 @@ function parseCalendarPdfItems(pages){
  const found=[],unmatched=[];
  for(const page of pages){
   const items=page.items.filter(i=>String(i.str||'').trim()).map(i=>({str:String(i.str).trim(),x:Number(i.transform?.[4]||0),y:Number(i.transform?.[5]||0)}));
-  const byY=new Map();
-  for(const item of items){const key=Math.round(item.y/2)*2;if(!byY.has(key))byY.set(key,[]);byY.get(key).push(item)}
-  const rows=[...byY.entries()].map(([y,a])=>({y,items:a.sort((p,q)=>p.x-q.x)})).sort((a,b)=>b.y-a.y);
+  // PDF exports can put parts of one name on slightly different text baselines.
+  // Cluster nearby baselines before assigning fragments to calendar cells.
+  const rows=[];
+  for(const item of [...items].sort((a,b)=>b.y-a.y)){
+   let row=rows.find(r=>Math.abs(r.y-item.y)<=5.5);
+   if(!row){row={y:item.y,items:[]};rows.push(row)}
+   row.items.push(item);
+   row.y=row.items.reduce((sum,v)=>sum+v.y,0)/row.items.length;
+  }
+  rows.sort((a,b)=>b.y-a.y);
+  for(const row of rows)row.items.sort((a,b)=>a.x-b.x);
   const dateRows=[];
   for(const row of rows){
    const dates=row.items.filter(i=>/^\d{1,2}$/.test(i.str)).sort((a,b)=>a.x-b.x);
