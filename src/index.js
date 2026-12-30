@@ -83,7 +83,7 @@ function parseCalendarPdfItems(pages){
   const rows=[...byY.entries()].map(([y,a])=>({y,items:a.sort((p,q)=>p.x-q.x)})).sort((a,b)=>b.y-a.y);
   const dateRows=[];
   for(const row of rows){
-   const dates=row.items.filter(i=>/^\\d{1,2}$/.test(i.str)).sort((a,b)=>a.x-b.x);
+   const dates=row.items.filter(i=>/^\d{1,2}$/.test(i.str)).sort((a,b)=>a.x-b.x);
    if(dates.length>=7)dateRows.push({y:row.y,dates:dates.slice(0,7)});
   }
   if(!dateRows.length)continue;
@@ -93,13 +93,13 @@ function parseCalendarPdfItems(pages){
    const dateByCol=header.dates.map((d,col)=>{const day=Number(d.str);const month=day===30&&col===0&&wi===0?11:(day===1&&col===1&&wi===0?12:(wi===4&&day<=3?1:12));return month===12&&day>=1&&day<=31?'2026-12-'+String(day).padStart(2,'0'):null});
    const eventRows=rows.filter(r=>r.y<header.y-3&&r.y>nextY+3);
    for(const row of eventRows){
-    const text=row.items.map(i=>i.str).join(' ').replace(/\\s+/g,' ').trim();
+    const text=row.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
     if(!/holiday|sickness/i.test(text))continue;
     if(/sickness|public holiday/i.test(text))continue;
     const x=row.items.reduce((s,i)=>s+i.x,0)/row.items.length;
     let col=0,best=Infinity;centers.forEach((cx,j)=>{const d=Math.abs(cx-x);if(d<best){best=d;col=j}});
     const date=dateByCol[col];if(!date)continue;
-    const cleaned=text.replace(/\\s*-\\s*Holiday\\b/i,'').trim();
+    const cleaned=text.replace(/\s*-\s*Holiday\b/i,'').trim();
     const matched=employees.filter(e=>e.active&&normalName(cleaned).includes(normalName(e.name))).sort((a,b)=>b.name.length-a.name.length)[0];
     if(matched)found.push({employee_id:matched.id,name:matched.name,start_date:date,end_date:date,absence_type:'full_day',source:text,selected:true});
     else unmatched.push(text+' · '+date);
@@ -121,13 +121,13 @@ async function scanHolidayPdf(file){
  for(let n=1;n<=pdf.numPages;n++){
   const page=await pdf.getPage(n),content=await page.getTextContent(),rows=new Map();
   for(const item of content.items){const y=Math.round((item.transform?.[5]||0)/3)*3;if(!rows.has(y))rows.set(y,[]);rows.get(y).push(item)}
-  const txt=[...rows.entries()].sort((a,b)=>b[0]-a[0]).map(([,items])=>items.sort((a,b)=>(a.transform?.[4]||0)-(b.transform?.[4]||0)).map(x=>x.str).join(' ').replace(/\\s+/g,' ').trim()).filter(Boolean).join('\\n');
-  pages.push({page,txt,items:content.items});allText+=txt+'\\n';
+  const txt=[...rows.entries()].sort((a,b)=>b[0]-a[0]).map(([,items])=>items.sort((a,b)=>(a.transform?.[4]||0)-(b.transform?.[4]||0)).map(x=>x.str).join(' ').replace(/\s+/g,' ').trim()).filter(Boolean).join('\n');
+  pages.push({page,txt,items:content.items});allText+=txt+'\n';
  }
- if(allText.replace(/\\s/g,'').length<25){
+ if(allText.replace(/\s/g,'').length<25){
   $('holidayScanStatus').textContent='Scanned PDF detected. Running text recognition…';
   await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',()=>!!window.Tesseract);
-  const worker=await Tesseract.createWorker('eng');try{for(const p of pages){const viewport=p.page.getViewport({scale:1.8}),canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await p.page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;const result=await worker.recognize(canvas);allText+=result.data.text+'\\n';canvas.width=canvas.height=0}}finally{await worker.terminate()}
+  const worker=await Tesseract.createWorker('eng');try{for(const p of pages){const viewport=p.page.getViewport({scale:1.8}),canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await p.page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;const result=await worker.recognize(canvas);allText+=result.data.text+'\n';canvas.width=canvas.height=0}}finally{await worker.terminate()}
  }
  const calendar=parseCalendarPdfItems(pages);
  const parsed=calendar.found.length?calendar:parseHolidayText(allText);
