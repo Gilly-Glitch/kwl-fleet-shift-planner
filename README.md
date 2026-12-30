@@ -12,11 +12,18 @@ A standalone Cloudflare Worker + D1 application for managing the KWL workshop ro
 - Staff start with no seeded names. Add the real team members in the manager screen.
 - Date-range overrides are stored separately from the repeating base rota.
 
-## Cloudflare setup
-1. Create a new D1 database named `kwl-fleet-shift-planner`.
-2. Copy its database ID into `wrangler.toml`.
-3. Run `wrangler d1 execute kwl-fleet-shift-planner --remote --file=./schema.sql`.
-4. Set a strong manager password: `wrangler secret put ADMIN_PASSWORD`.
-5. Deploy with `npx wrangler deploy`.
+## GitHub Actions deployment
+The repository includes a workflow that applies D1 migrations and deploys the Worker whenever `main` is updated.
 
-The TV screen is read-only. The manager screen requires the configured password. Do not reuse credentials or databases from any other KWL application.
+Add these three repository Actions secrets under **Settings → Secrets and variables → Actions**:
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token with Workers Scripts edit and D1 edit permissions for the relevant account.
+- `CLOUDFLARE_ACCOUNT_ID`: your Cloudflare account ID.
+- `ADMIN_PASSWORD`: a strong, unique password for the rota manager.
+
+The D1 database is already referenced in `wrangler.toml`:
+- Name: `kwl-fleet-shift-planner`
+- ID: `f90829ba-7f52-4ab6-8459-0420156f2118`
+
+Once those secrets are saved, push to `main` or run **Actions → Deploy KWL Fleet Shift Planner → Run workflow**. The workflow applies the migration in `migrations/` before deploying.
+
+Do not reuse credentials or databases from any other KWL application.
