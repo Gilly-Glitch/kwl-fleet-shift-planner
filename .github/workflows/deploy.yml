@@ -15,10 +15,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Apply D1 migrations and deploy Worker
+      - name: Apply D1 migrations and configure manager password
         uses: cloudflare/wrangler-action@v3
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
-          preCommands: npx wrangler d1 migrations apply kwl-fleet-shift-planner --remote
+          preCommands: |
+            npx wrangler d1 migrations apply kwl-fleet-shift-planner --remote
+            printf '%s' "$ADMIN_PASSWORD" | npx wrangler secret put ADMIN_PASSWORD
