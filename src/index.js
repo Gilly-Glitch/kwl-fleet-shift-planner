@@ -82,7 +82,7 @@ export default {
    if(path==='/api/login'&&method==='POST'){const body=await request.json();if(!env.ADMIN_PASSWORD||body.password!==env.ADMIN_PASSWORD)return json({error:'Invalid password'},401);return json({token:env.ADMIN_PASSWORD})}
    if(path==='/api/rota'&&method==='GET'){
     const [staff,ovs,abs,setting]=await Promise.all([env.DB.prepare('SELECT * FROM employees WHERE active=1 ORDER BY team,name').all(),env.DB.prepare('SELECT * FROM overrides ORDER BY start_date').all(),env.DB.prepare('SELECT * FROM absences ORDER BY start_date').all(),env.DB.prepare("SELECT value FROM settings WHERE key='rotation_anchor_monday'").first()]);
-    return json({employees:staff.results||[],overrides:ovs.results||[],absences:abs.results||[],anchor:setting?.value||'2027-01-04'});
+    return json({employees:staff.results||[],overrides:ovs.results||[],absences:abs.results||[],anchor:setting?.value||'2026-12-28'});
    }
    await requireAuth(request,env);
    if(path==='/api/employees'&&method==='POST'){const b=await request.json();if(!b.name?.trim()||!['early','late','days','front_desk','early_supervisor','late_supervisor'].includes(b.team))return json({error:'Name and valid team required'},400);const eid=id();await env.DB.prepare('INSERT INTO employees(id,name,team,work_days) VALUES(?,?,?,?)').bind(eid,b.name.trim(),b.team,JSON.stringify(Array.isArray(b.work_days)&&b.work_days.length?b.work_days:[0,1,2,3,4,5,6])).run();return json({id:eid},201)}
