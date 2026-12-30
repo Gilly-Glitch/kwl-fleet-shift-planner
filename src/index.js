@@ -80,12 +80,19 @@ function matchEmployeeName(value){
  const exact=active.filter(e=>source.includes(normalName(e.name))).sort((a,b)=>b.name.length-a.name.length)[0];
  if(exact)return exact;
  const words=String(value).toLowerCase().match(/[a-z]+/g)||[];
- if(words.length<2)return null;
+ if(!words.length)return null;
  const surname=normalName(words[words.length-1]);
- const first=normalName(words[0]);
- const matches=active.filter(e=>{
+ const surnameMatches=active.filter(e=>{
   const parts=String(e.name).toLowerCase().match(/[a-z]+/g)||[];
-  if(parts.length<2||normalName(parts[parts.length-1])!==surname)return false;
+  return parts.length>=2&&normalName(parts[parts.length-1])===surname;
+ });
+ // Calendar exports sometimes drop the first-name text fragment. Only use a
+ // surname-only fallback when it identifies exactly one active employee.
+ if(surnameMatches.length===1)return surnameMatches[0];
+ if(words.length<2)return null;
+ const first=normalName(words[0]);
+ const matches=surnameMatches.filter(e=>{
+  const parts=String(e.name).toLowerCase().match(/[a-z]+/g)||[];
   const canonical=normalName(parts[0]);
   const aliases=firstNameAliases[canonical]||[canonical];
   return aliases.includes(first)||firstNameAliases[first]?.includes(canonical);
