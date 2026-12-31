@@ -108,61 +108,69 @@ function matchEmployeeName(value){
  return matches.length===1?matches[0]:null;
 }
 function parseHolidayText(text){const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),found=[],unmatched=[];for(const line of lines){const dates=line.match(/\b(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/g)||[];if(!dates.length)continue;const matched=matchEmployeeName(line);if(!matched){unmatched.push(line);continue}const toIso=v=>{if(v.includes('-')&&v.match(/^\d{4}-/))return v;const p=v.split(/[\/.-]/).map(Number);let y,m,d;if(p[0]>31){[y,m,d]=p}else{[d,m,y]=p;if(y<100)y+=2000}const dt=new Date(y,m-1,d);return dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d?iso(dt):null};const start=toIso(dates[0]),end=toIso(dates[1]||dates[0]);if(!start||!end||end<start){unmatched.push(line);continue}found.push({employee_id:matched.id,name:matched.name,start_date:start,end_date:end,absence_type:'full_day',source:line,selected:true})}return {found,unmatched}}
-function parseCalendarPdfItems(pages){
+function parseCalendarPdfItems(pages,fileName=''){
  const found=[],unmatched=[];
+ const monthNames=['january','february','march','april','may','june','july','august','september','october','november','december'];
+ const fileMatch=String(fileName).toLowerCase().match(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b[\s_-]*(20\d{2})?/);
+ const textMatch=pages.map(p=>p.txt||'').join(' ').toLowerCase().match(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\s+(20\d{2})\b/);
+ const monthName=fileMatch?.[1]||textMatch?.[1],year=Number(fileMatch?.[2]||textMatch?.[2]||new Date().getFullYear());
+ const targetMonth=monthNames.indexOf(monthName);
  for(const page of pages){
   const items=page.items.filter(i=>String(i.str||'').trim()).map(i=>({str:String(i.str).trim(),x:Number(i.transform?.[4]||0),y:Number(i.transform?.[5]||0),width:Number(i.width||0)}));
-  // PDF exports can put parts of one name on slightly different text baselines.
-  // Cluster nearby baselines before assigning fragments to calendar cells.
   const rows=[];
   for(const item of [...items].sort((a,b)=>b.y-a.y)){
    let row=rows.find(r=>Math.abs(r.y-item.y)<=9);
    if(!row){row={y:item.y,items:[]};rows.push(row)}
-   row.items.push(item);
-   row.y=row.items.reduce((sum,v)=>sum+v.y,0)/row.items.length;
+   row.items.push(item);row.y=row.items.reduce((sum,v)=>sum+v.y,0)/row.items.length;
   }
-  rows.sort((a,b)=>b.y-a.y);
-  for(const row of rows)row.items.sort((a,b)=>a.x-b.x);
+  rows.sort((a,b)=>b.y-a.y);for(const row of rows)row.items.sort((a,b)=>a.x-b.x);
   const dateRows=[];
-  for(const row of rows){
-   const dates=row.items.filter(i=>/^\d{1,2}$/.test(i.str)).sort((a,b)=>a.x-b.x);
-   if(dates.length>=7)dateRows.push({y:row.y,dates:dates.slice(0,7)});
-  }
+  for(const row of rows){const dates=row.items.filter(i=>/^\d{1,2}$/.test(i.str)).sort((a,b)=>a.x-b.x);if(dates.length>=7)dateRows.push({y:row.y,dates:dates.slice(0,7)});}
   if(!dateRows.length)continue;
-  for(let wi=0;wi<dateRows.length;wi++){
-   const header=dateRows[wi],nextY=dateRows[wi+1]?.y??-Infinity;
-   const centers=header.dates.map(d=>d.x);
-   const dateByCol=header.dates.map((d,col)=>{const day=Number(d.str);const month=wi===0&&col===0&&day>=28?11:(wi===4&&day<=3?1:(wi>=5?1:12));return month===12&&day>=1&&day<=31?'2026-12-'+String(day).padStart(2,'0'):null});
-   const eventRows=rows.filter(r=>r.y<header.y-3&&r.y>nextY+3);
-   for(const row of eventRows){
-    // Keep adjacent PDF text fragments together before assigning a calendar column.
-    // A first name and surname can be separate PDF text items with different x positions.
-    const chunks=[];
-    for(const item of row.items){
-     const last=chunks[chunks.length-1];
-     const gap=last?item.x-(last.items[last.items.length-1].x+last.items[last.items.length-1].width):Infinity;
-     if(last&&gap<=24)last.items.push(item);
-     else chunks.push({x:item.x,items:[item]});
-    }
-    for(const chunk of chunks){
-     const text=chunk.items.map(i=>i.str).join(' ').replace(/\s+/g,' ').trim();
-     if(!/holiday/i.test(text)||/sickness|public holiday/i.test(text))continue;
-     let col=0,best=Infinity;centers.forEach((cx,j)=>{const d=Math.abs(cx-chunk.x);if(d<best){best=d;col=j}});
-     const date=dateByCol[col];if(!date)continue;
-     const entries=text.split(/(?<=[yY])\s+(?=[A-Z])/).map(v=>v.trim()).filter(v=>/holiday/i.test(v));
-     for(const entry of entries){
-      const cleaned=entry.replace(/\s*-\s*Holiday\b/i,'').trim();
-      const matched=matchEmployeeName(cleaned);
-      if(matched)found.push({employee_id:matched.id,name:matched.name,start_date:date,end_date:date,absence_type:'full_day',source:entry,selected:true});
-      else unmatched.push(entry+' · '+date);
-     }
-    }
-   }
+  // Resolve every displayed day against the named calendar month, including
+  // the previous/next month days shown at the edges of the calendar.
+  const flat=dateRows.flatMap(r=>r.dates.map(d=>Number(d.str)));
+  let firstOne=flat.findIndex(d=>d===1);
+  if(firstOne<0){unmatched.push('Could not identify the named month in the calendar date headings.');continue}
+  const monthStart=new Date(year,targetMonth,1);monthStart.setDate(monthStart.getDate()-firstOne);
+  const dateRowsResolved=dateRows.map((r,ri)=>({...r,dates:r.dates.map((d,ci)=>{const dt=new Date(monthStart);dt.setDate(monthStart.getDate()+ri*7+ci);return iso(dt)})}));
+  // Render the page and locate the actual green leave bars. Their horizontal
+  // extents, rather than the employee label position, define the date span.
+  const viewport=page.page.getViewport({scale:1}),canvas=document.createElement('canvas');
+  canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+  await page.page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+  const ctx=canvas.getContext('2d'),pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  const scan=[];
+  for(let y=0;y<canvas.height;y++){
+   let min=canvas.width,max=-1,count=0;
+   for(let x=0;x<canvas.width;x++){const k=(y*canvas.width+x)*4,r=pixels[k],g=pixels[k+1],b=pixels[k+2];if(g>125&&g<215&&r>45&&r<125&&b>90&&b<175&&g>r*1.35&&g>b*1.05){if(x<min)min=x;if(x>max)max=x;count++}}
+   if(count>Math.max(35,canvas.width*.018))scan.push({y,min,max});
+  }
+  canvas.width=canvas.height=0;
+  const bars=[];
+  for(const line of scan){let bar=bars.find(b=>line.y<=b.bottom+2&&line.y>=b.bottom-1&&Math.abs(line.min-b.min)<5&&Math.abs(line.max-b.max)<5);if(!bar)bars.push({top:line.y,bottom:line.y,min:line.min,max:line.max});else bar.bottom=line.y;}
+  for(const bar of bars){
+   if(bar.bottom-bar.top<5)continue;
+   const pdfY=viewport.convertToPdfPoint((bar.min+bar.max)/2,(bar.top+bar.bottom)/2)[1];
+   const weekIndex=dateRowsResolved.findIndex((r,i)=>pdfY<r.y-3&&pdfY>(dateRowsResolved[i+1]?.y??-Infinity)+3);
+   if(weekIndex<0)continue;
+   const header=dateRowsResolved[weekIndex],centers=header.dates.map((_,i)=>header.dates.length===7?header.dates[i]&&dateRows[weekIndex].dates[i].x:0);
+   const leftPdf=viewport.convertToPdfPoint(bar.min,(bar.top+bar.bottom)/2)[0],rightPdf=viewport.convertToPdfPoint(bar.max,(bar.top+bar.bottom)/2)[0];
+   let first=0,last=0,bestL=Infinity,bestR=Infinity;
+   centers.forEach((cx,i)=>{const dl=Math.abs(cx-leftPdf),dr=Math.abs(cx-rightPdf);if(dl<bestL){bestL=dl;first=i}if(dr<bestR){bestR=dr;last=i}});
+   if(last<first)[first,last]=[last,first];
+   // Find the employee label on the same bar baseline; red sickness bars are
+   // deliberately excluded by the green-only pixel test above.
+   const label=rows.flatMap(r=>r.items.map(item=>({item,rowY:r.y}))).filter(v=>Math.abs(v.rowY-pdfY)<12&&v.item.x>=leftPdf-3&&v.item.x<leftPdf+330).sort((a,b)=>a.item.x-b.item.x).map(v=>v.item.str).join(' ').replace(/\s+/g,' ').trim();
+   const cleaned=label.replace(/\s*-\s*Holiday\b/i,'').trim();
+   if(!/holiday/i.test(label)||/public holiday/i.test(label))continue;
+   const matched=matchEmployeeName(cleaned);
+   if(!matched){unmatched.push(label+' · '+header.dates[first]+' to '+header.dates[last]);continue}
+   found.push({employee_id:matched.id,name:matched.name,start_date:header.dates[first],end_date:header.dates[last],absence_type:'full_day',source:label,selected:true});
   }
  }
- const unique=new Map();for(const c of found)unique.set(c.employee_id+'|'+c.start_date,c);
- const sorted=[...unique.values()].sort((a,b)=>a.employee_id.localeCompare(b.employee_id)||a.start_date.localeCompare(b.start_date));
- const merged=[];for(const c of sorted){const prev=merged[merged.length-1];const next=prev?addDays(parseLocalDate(prev.end_date),1):null;if(prev&&prev.employee_id===c.employee_id&&iso(next)===c.start_date)prev.end_date=c.end_date;else merged.push({...c})}
+ const sorted=found.sort((a,b)=>a.employee_id.localeCompare(b.employee_id)||a.start_date.localeCompare(b.start_date));
+ const merged=[];for(const c of sorted){const prev=merged[merged.length-1],next=prev?addDays(parseLocalDate(prev.end_date),1):null;if(prev&&prev.employee_id===c.employee_id&&iso(next)===c.start_date)prev.end_date=c.end_date;else merged.push({...c})}
  return {found:merged,unmatched};
 }
 async function scanHolidayPdf(file){
@@ -183,7 +191,7 @@ async function scanHolidayPdf(file){
   await loadExternalScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js',()=>!!window.Tesseract);
   const worker=await Tesseract.createWorker('eng');try{for(const p of pages){const viewport=p.page.getViewport({scale:1.8}),canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;await p.page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;const result=await worker.recognize(canvas);allText+=result.data.text+'\n';canvas.width=canvas.height=0}}finally{await worker.terminate()}
  }
- const calendar=parseCalendarPdfItems(pages);
+ const calendar=await parseCalendarPdfItems(pages,file.name);
  const parsed=calendar.found.length?calendar:parseHolidayText(allText);
  holidayCandidates=parsed.found;
  $('holidayScanStatus').textContent='Calendar scan complete · '+parsed.found.length+' possible holiday entries found'+(parsed.unmatched.length?' · '+parsed.unmatched.length+' line(s) need checking':'');
