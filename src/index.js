@@ -26,10 +26,10 @@ label{display:grid;gap:6px;color:#bdcadd;font-size:13px}.row{display:flex;gap:8p
 .hierarchy-manager p,.hierarchy-supervisor p{font-size:13px;margin:2px 0}
 .hierarchy-stem{width:2px;height:18px;background:#54718f}
 .hierarchy-supervisors{width:min(1120px,100%);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;position:relative}
-.hierarchy-supervisors:before{content:"";position:absolute;top:-1px;left:12.5%;right:12.5%;height:2px;background:#54718f}
+.hierarchy-supervisors:before{content:"";position:absolute;top:0;left:calc(12.5% - 2px);right:calc(12.5% - 2px);height:2px;background:#54718f;border-radius:2px}
 .hierarchy-branch{display:flex;flex-direction:column;align-items:center;min-width:0}
 .hierarchy-supervisor{width:min(230px,100%);padding:8px 10px;text-align:center;border-left:0;border-top:3px solid #70b8f2;position:relative}
-.hierarchy-branch .hierarchy-stem{height:16px}
+.hierarchy-branch .hierarchy-stem{height:16px;border-radius:0 0 2px 2px}.hierarchy-branch:first-child .hierarchy-stem{border-radius:0 0 0 8px}
 .hierarchy-shift{width:100%;min-height:72px}
 .hierarchy-fixed{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
 .hierarchy-fixed .team{min-width:0}
