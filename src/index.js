@@ -108,7 +108,7 @@ function matchEmployeeName(value){
  return matches.length===1?matches[0]:null;
 }
 function parseHolidayText(text){const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),found=[],unmatched=[];for(const line of lines){const dates=line.match(/\b(?:\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/g)||[];if(!dates.length)continue;const matched=matchEmployeeName(line);if(!matched){unmatched.push(line);continue}const toIso=v=>{if(v.includes('-')&&v.match(/^\d{4}-/))return v;const p=v.split(/[\/.-]/).map(Number);let y,m,d;if(p[0]>31){[y,m,d]=p}else{[d,m,y]=p;if(y<100)y+=2000}const dt=new Date(y,m-1,d);return dt.getFullYear()===y&&dt.getMonth()===m-1&&dt.getDate()===d?iso(dt):null};const start=toIso(dates[0]),end=toIso(dates[1]||dates[0]);if(!start||!end||end<start){unmatched.push(line);continue}found.push({employee_id:matched.id,name:matched.name,start_date:start,end_date:end,absence_type:'full_day',source:line,selected:true})}return {found,unmatched}}
-function parseCalendarPdfItems(pages,fileName=''){
+async function parseCalendarPdfItems(pages,fileName=''){
  const found=[],unmatched=[];
  const monthNames=['january','february','march','april','may','june','july','august','september','october','november','december'];
  const fileMatch=String(fileName).toLowerCase().match(/\b(january|february|march|april|may|june|july|august|september|october|november|december)\b[\s_-]*(20\d{2})?/);
